@@ -29959,3 +29959,22 @@ func TestJetStreamDirectGetGenHeader(t *testing.T) {
 		require_Equal(t, string(hdr), string(orig))
 	}
 }
+
+func TestJetStreamConsumerReplicasAboveStreamWhileRecovering(t *testing.T) {
+	scfg := &StreamConfig{Name: "TEST", Replicas: 2, Retention: LimitsPolicy}
+	ccfg := &ConsumerConfig{Durable: "C", AckPolicy: AckExplicit, Replicas: 3}
+
+	// A new or updated consumer may not ask for more replicas than its stream.
+	err := checkConsumerCfg(ccfg, &JSLimitOpts{}, scfg, nil, &JetStreamAccountLimits{}, false)
+	require_NotNil(t, err)
+	require_Error(t, err, NewJSConsumerReplicasExceedsStreamError())
+
+	// A consumer being recovered must still come up. Scaling a stream down lowers an explicit
+	// consumer replica count only after the stream's own config has changed, so a server that
+	// restarts in between holds a consumer config above the stream's.
+	err = checkConsumerCfg(ccfg, &JSLimitOpts{}, scfg, nil, &JetStreamAccountLimits{}, true)
+	if err != nil {
+		t.Fatalf("Expected a recovering consumer to be accepted, got %v", err)
+	}
+	require_Equal(t, ccfg.replicas(scfg), 2)
+}

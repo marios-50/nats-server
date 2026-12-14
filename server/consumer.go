@@ -766,7 +766,11 @@ func checkConsumerCfg(
 	}
 
 	// Check if replicas is defined but exceeds parent stream.
-	if config.Replicas > 0 && config.Replicas > cfg.Replicas {
+	// Only error here if not recovering. Scaling a stream down lowers the replica count of
+	// consumers that set one explicitly, but only after the stream's own config has changed.
+	// A server that restarts in between recovers a consumer config above the stream's, and the
+	// consumer must still come up; replicas() caps it at the stream's count.
+	if !isRecovering && config.Replicas > 0 && config.Replicas > cfg.Replicas {
 		return NewJSConsumerReplicasExceedsStreamError()
 	}
 	// Check that it is not negative
